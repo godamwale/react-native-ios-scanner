@@ -1,0 +1,22 @@
+# Tests
+**/__tests__/
+**/__fixtures__/
+**/__mocks__/
+
+# Example
+example/
+
+# Build
+.DS_Store
+*.log
+
+# Configs
+.eslintrc.js
+.prettierrc.js
+tsconfig.json
+tsconfig.build.json
+
+# Git
+.git/
+.gitignore
+.gitattributes
