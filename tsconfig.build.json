@@ -3,7 +3,8 @@
   "compilerOptions": {
     "outDir": "lib/typescript",
     "declaration": true,
-    "declarationMap": true
+    "declarationMap": true,
+    "noEmit": false
   },
   "include": ["src"],
   "exclude": [
