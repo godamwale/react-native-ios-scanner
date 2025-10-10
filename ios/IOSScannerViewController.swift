@@ -80,11 +80,14 @@ class IOSScannerViewController: UIViewController {
     }()
 
     // MARK: - Lifecycle
+    deinit {
+        // Clean up to prevent memory leaks
+        cleanupCaptureSession()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        print("[IOSScannerViewController] viewDidLoad called")
         view.backgroundColor = .black
-        print("[IOSScannerViewController] Checking camera permissions")
         checkCameraPermissions()
     }
 
@@ -110,11 +113,9 @@ class IOSScannerViewController: UIViewController {
     // MARK: - Setup Methods
     private func checkCameraPermissions() {
         let status = AVCaptureDevice.authorizationStatus(for: .video)
-        print("[IOSScannerViewController] Camera permission status: \(status.rawValue)")
 
         switch status {
         case .authorized:
-            print("[IOSScannerViewController] Camera authorized, setting up capture session")
             setupCaptureSession()
 
         case .notDetermined:
@@ -358,32 +359,21 @@ class IOSScannerViewController: UIViewController {
     private func updateScanningArea() {
         guard let captureSession = captureSession,
               let previewLayer = previewLayer else {
-            print("[IOSScannerViewController] ⚠️ updateScanningArea: captureSession or previewLayer is nil")
             return
         }
 
         guard let output = captureSession.outputs.first(where: { $0 is AVCaptureMetadataOutput }) as? AVCaptureMetadataOutput else {
-            print("[IOSScannerViewController] ⚠️ updateScanningArea: No metadata output found")
             return
         }
-
-        NSLog("[IOSScannerViewController] Preview layer frame: %@", NSCoder.string(for: previewLayer.frame))
-        NSLog("[IOSScannerViewController] View bounds: %@", NSCoder.string(for: view.bounds))
-        NSLog("[IOSScannerViewController] Screen bounds: %@", NSCoder.string(for: UIScreen.main.bounds))
 
         // Set scanning area (70% of screen) - MUST use normalized coordinates (0.0-1.0)
         // rectOfInterest uses Vision coordinates: (0,0) is bottom-left
         let scanRect = CGRect(x: 0.15, y: 0.15, width: 0.7, height: 0.7)
         output.rectOfInterest = scanRect
 
-        NSLog("[IOSScannerViewController] scanRect (normalized 0-1): %@", NSCoder.string(for: scanRect))
-
         // Convert from normalized coordinates to layer coordinates (absolute pixels)
         // This matches the coordinate system of barcodeBounds from transformedMetadataObject
         scanningAreaRect = previewLayer.layerRectConverted(fromMetadataOutputRect: scanRect)
-
-        NSLog("[IOSScannerViewController] ✅ scanningAreaRect (layer pixels): %@", NSCoder.string(for: scanningAreaRect))
-        NSLog("[IOSScannerViewController] scanningAreaRect size: width=%.2f, height=%.2f", scanningAreaRect.width, scanningAreaRect.height)
     }
 
     // MARK: - Scanning Control
@@ -395,6 +385,39 @@ class IOSScannerViewController: UIViewController {
 
     private func stopScanning() {
         captureSession?.stopRunning()
+    }
+    
+    private func cleanupCaptureSession() {
+        // Stop capture session
+        captureSession?.stopRunning()
+        
+        // Remove all inputs
+        if let inputs = captureSession?.inputs {
+            for input in inputs {
+                captureSession?.removeInput(input)
+            }
+        }
+        
+        // Remove all outputs and clear delegate
+        if let outputs = captureSession?.outputs {
+            for output in outputs {
+                if let metadataOutput = output as? AVCaptureMetadataOutput {
+                    metadataOutput.setMetadataObjectsDelegate(nil, queue: nil)
+                }
+                captureSession?.removeOutput(output)
+            }
+        }
+        
+        // Remove preview layer from superlayer
+        previewLayer?.removeFromSuperlayer()
+        
+        // Clear references
+        captureSession = nil
+        previewLayer = nil
+        videoCaptureDevice = nil
+        
+        // Remove animations
+        scanLineView?.layer.removeAllAnimations()
     }
 
     // MARK: - Actions
@@ -427,7 +450,7 @@ class IOSScannerViewController: UIViewController {
                 device.unlockForConfiguration()
                 updateZoomLabel(with: newZoomFactor)
             } catch {
-                print("Error adjusting zoom: \(error)")
+                // Zoom adjustment failed
             }
 
         case .ended, .cancelled:
@@ -440,14 +463,14 @@ class IOSScannerViewController: UIViewController {
     }
 
     private func showZoomLabel() {
-        UIView.animate(withDuration: 0.2) {
-            self.zoomLabel.alpha = 1.0
+        UIView.animate(withDuration: 0.2) { [weak self] in
+            self?.zoomLabel.alpha = 1.0
         }
     }
 
     private func hideZoomLabel() {
-        UIView.animate(withDuration: 0.3, delay: 0.5, options: [], animations: {
-            self.zoomLabel.alpha = 0
+        UIView.animate(withDuration: 0.3, delay: 0.5, options: [], animations: { [weak self] in
+            self?.zoomLabel.alpha = 0
         }, completion: nil)
     }
 
@@ -500,9 +523,14 @@ class IOSScannerViewController: UIViewController {
         successOverlay.alpha = 0
         view.addSubview(successOverlay)
 
-        UIView.animate(withDuration: 0.3, animations: {
+        UIView.animate(withDuration: 0.3, animations: { [weak self] in
+            guard self != nil else { return }
             successOverlay.alpha = 1
-        }) { _ in
+        }) { [weak self] _ in
+            guard self != nil else {
+                successOverlay.removeFromSuperview()
+                return
+            }
             UIView.animate(withDuration: 0.3, delay: 0.2, options: [], animations: {
                 successOverlay.alpha = 0
             }) { _ in
@@ -514,13 +542,11 @@ class IOSScannerViewController: UIViewController {
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
 
-        // Notify delegate FIRST
-        print("[IOSScannerViewController] Calling delegate with code: \(code), type: \(type.rawValue)")
+        // Notify delegate
         delegate?.scannerDidScannedCode(self, code: code, type: type)
 
         // Dismiss scanner after a delay to ensure React Native bridge has time to process
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            print("[IOSScannerViewController] Dismissing scanner")
             self?.dismiss(animated: true, completion: nil)
         }
     }
@@ -540,26 +566,10 @@ extension IOSScannerViewController: AVCaptureMetadataOutputObjectsDelegate {
 
             let barcodeBounds = barcodeObject.bounds
 
-            NSLog("[IOSScannerViewController] 📱 Barcode detected: %@", stringValue)
-            NSLog("[IOSScannerViewController] 📐 scanningAreaRect: origin=(%.2f, %.2f), size=(%.2f x %.2f)", 
-                  scanningAreaRect.origin.x, scanningAreaRect.origin.y, 
-                  scanningAreaRect.size.width, scanningAreaRect.size.height)
-            NSLog("[IOSScannerViewController] 📦 barcodeBounds: origin=(%.2f, %.2f), size=(%.2f x %.2f)", 
-                  barcodeBounds.origin.x, barcodeBounds.origin.y, 
-                  barcodeBounds.size.width, barcodeBounds.size.height)
-
             // Check if barcode intersects with the scanning area
             if scanningAreaRect.intersects(barcodeBounds) {
-                NSLog("[IOSScannerViewController] ✅ INTERSECTS! Scanning code: %@", stringValue)
                 handleSuccessfulScan(code: stringValue, type: readableObject.type)
                 return
-            } else {
-                NSLog("[IOSScannerViewController] ❌ No intersection - barcode outside scanning area")
-                // Calculate distance between centers for debugging
-                let scanCenter = CGPoint(x: scanningAreaRect.midX, y: scanningAreaRect.midY)
-                let barcodeCenter = CGPoint(x: barcodeBounds.midX, y: barcodeBounds.midY)
-                let distance = sqrt(pow(scanCenter.x - barcodeCenter.x, 2) + pow(scanCenter.y - barcodeCenter.y, 2))
-                NSLog("[IOSScannerViewController] 📏 Distance between centers: %.2f pixels", distance)
             }
         }
     }

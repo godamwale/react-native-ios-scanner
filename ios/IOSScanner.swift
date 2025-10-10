@@ -19,7 +19,6 @@ class IOSScanner: RCTEventEmitter {
     
     @objc
     func openScanner(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        print("[IOSScanner] openScanner called with config: \(config)")
         DispatchQueue.main.async { [weak self] in
             self?.useEvents = false
             self?.currentResolve = resolve
@@ -52,9 +51,7 @@ class IOSScanner: RCTEventEmitter {
     }
     
     private func presentScanner(config: NSDictionary) {
-        print("[IOSScanner] presentScanner called")
         guard let rootViewController = topMostViewController() else {
-            print("[IOSScanner] Error: Could not find root view controller")
             if let reject = currentReject {
                 reject("NO_ROOT_VC", "Could not find root view controller to present scanner", nil)
                 currentResolve = nil
@@ -63,14 +60,15 @@ class IOSScanner: RCTEventEmitter {
             return
         }
         
-        print("[IOSScanner] Root view controller: \(rootViewController)")
-        print("[IOSScanner] Creating scanner view controller")
-        
         let scanner = IOSScannerViewController()
         scanner.delegate = self
-        scanner.modalPresentationStyle = .fullScreen
         
-        print("[IOSScanner] Scanner view controller created: \(scanner)")
+        // Configure presentation style
+        if let presentationStyle = config["presentationStyle"] as? String {
+            scanner.modalPresentationStyle = modalPresentationStyle(from: presentationStyle)
+        } else {
+            scanner.modalPresentationStyle = .fullScreen
+        }
         
         // Configure supported code types
         if let codeTypesArray = config["supportedCodeTypes"] as? [String] {
@@ -97,10 +95,7 @@ class IOSScanner: RCTEventEmitter {
             scanner.cancelButtonText = cancelButtonText
         }
         
-        print("[IOSScanner] Presenting scanner on view controller: \(rootViewController)")
-        rootViewController.present(scanner, animated: true) {
-            print("[IOSScanner] Scanner presented successfully")
-        }
+        rootViewController.present(scanner, animated: true)
     }
     
     private func metadataObjectType(from typeString: String) -> AVMetadataObject.ObjectType? {
@@ -119,6 +114,31 @@ class IOSScanner: RCTEventEmitter {
         ]
         
         return typeMap[typeString]
+    }
+    
+    private func modalPresentationStyle(from styleString: String) -> UIModalPresentationStyle {
+        switch styleString.lowercased() {
+        case "fullscreen":
+            return .fullScreen
+        case "pagesheet":
+            return .pageSheet
+        case "formsheet":
+            return .formSheet
+        case "overfullscreen":
+            return .overFullScreen
+        case "overcurrentcontext":
+            return .overCurrentContext
+        case "popover":
+            return .popover
+        case "automatic":
+            if #available(iOS 13.0, *) {
+                return .automatic
+            } else {
+                return .fullScreen
+            }
+        default:
+            return .fullScreen
+        }
     }
     
     private func topMostViewController() -> UIViewController? {
@@ -176,24 +196,18 @@ class IOSScanner: RCTEventEmitter {
 // MARK: - IOSScannerDelegate
 extension IOSScanner: IOSScannerDelegate {
     func scannerDidScannedCode(_ scanner: IOSScannerViewController, code: String, type: AVMetadataObject.ObjectType) {
-        print("[IOSScanner] scannerDidScannedCode called - code: \(code), type: \(type.rawValue)")
-        
         let result: [String: Any] = [
             "code": code,
             "type": type.rawValue
         ]
         
         if useEvents {
-            print("[IOSScanner] Sending event mode result")
             sendEvent(withName: "onScanSuccess", body: result)
             sendEvent(withName: "onScannerDismissed", body: [:])
         } else if let resolve = currentResolve {
-            print("[IOSScanner] Resolving promise with result: \(result)")
             resolve(result)
             currentResolve = nil
             currentReject = nil
-        } else {
-            print("[IOSScanner] WARNING: No resolve callback available!")
         }
     }
     

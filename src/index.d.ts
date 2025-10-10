@@ -16,6 +16,18 @@ export enum BarcodeType {
 }
 
 /**
+ * Modal presentation styles
+ */
+export type PresentationStyle =
+  | 'fullScreen'
+  | 'pageSheet'
+  | 'formSheet'
+  | 'overFullScreen'
+  | 'overCurrentContext'
+  | 'popover'
+  | 'automatic';
+
+/**
  * Scanner configuration options
  */
 export interface ScannerConfig {
@@ -36,6 +48,12 @@ export interface ScannerConfig {
    * Default: "Cancel"
    */
   cancelButtonText?: string;
+
+  /**
+   * Modal presentation style
+   * Default: "fullScreen"
+   */
+  presentationStyle?: PresentationStyle;
 }
 
 /**

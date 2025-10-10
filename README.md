@@ -93,6 +93,7 @@ const handleCustomScan = async () => {
     const result = await openScanner({
       title: 'Scan Product Barcode',
       cancelButtonText: 'Cancel',
+      presentationStyle: 'pageSheet', // or 'fullScreen', 'formSheet', etc.
       supportedCodeTypes: [
         BarcodeType.EAN13,
         BarcodeType.EAN8,
@@ -169,7 +170,21 @@ interface ScannerConfig {
   supportedCodeTypes?: BarcodeType[];  // Default: All types
   title?: string;                       // Default: "Scanner"
   cancelButtonText?: string;            // Default: "Cancel"
+  presentationStyle?: PresentationStyle; // Default: "fullScreen"
 }
+```
+
+### `PresentationStyle`
+
+```typescript
+type PresentationStyle =
+  | 'fullScreen'        // Full screen presentation (default)
+  | 'pageSheet'         // Page sheet presentation (iOS 13+ default)
+  | 'formSheet'         // Form sheet presentation
+  | 'overFullScreen'    // Full screen overlay
+  | 'overCurrentContext' // Overlay on current context
+  | 'popover'           // Popover presentation
+  | 'automatic';        // Automatic style (iOS 13+)
 ```
 
 ### `ScanResult`
