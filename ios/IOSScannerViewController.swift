@@ -517,8 +517,15 @@ class IOSScannerViewController: UIViewController {
         stopScanning()
         isScanning = false
 
-        // Show success overlay
-        let successOverlay = UIView(frame: view.bounds)
+        // Show success overlay - match the cutout rect where scan line animates
+        let rectSize = view.bounds.width * 0.7
+        let cutoutRect = CGRect(
+            x: (view.bounds.width - rectSize) / 2,
+            y: (view.bounds.height - rectSize) / 2,
+            width: rectSize,
+            height: rectSize
+        )
+        let successOverlay = UIView(frame: cutoutRect)
         successOverlay.backgroundColor = UIColor.blue.withAlphaComponent(0.3)
         successOverlay.alpha = 0
         view.addSubview(successOverlay)
